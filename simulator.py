@@ -1,5 +1,3 @@
-"""Run the five-minute soil model through MQTT and log each decision."""
-
 import argparse
 import csv
 import math
