@@ -1,5 +1,6 @@
 import argparse
 import csv
+from contextlib import ExitStack
 from pathlib import Path
 from random import Random
 from statistics import fmean, stdev
@@ -26,9 +27,17 @@ METRICS = (
     "dry_hours_zone_2",
     "dry_hours_zone_3",
 )
+STEP_CSV_FIELDS = (
+    "seed", "mode", "minute", "minute_after_step",
+    "decision_moisture_percent", "previous_valve_open", "valve_open",
+    "irrigation_minutes", "applied_water_l",
+    "zone_1_before_percent", "zone_2_before_percent", "zone_3_before_percent",
+    "zone_1_measured_percent", "zone_2_measured_percent", "zone_3_measured_percent",
+    "zone_1_after_percent", "zone_2_after_percent", "zone_3_after_percent",
+)
 
 
-def simulate(mode: str, seed: int) -> dict[str, float]:
+def simulate(mode: str, seed: int, step_writer=None) -> dict[str, float]:
     zones = (2,) if mode == "single" else (1, 2, 3)
     state = SoilState()
     rng = Random(seed)
@@ -49,6 +58,25 @@ def simulate(mode: str, seed: int) -> dict[str, float]:
             measurement, DEFAULT_LOWER_THRESHOLD, DEFAULT_UPPER_THRESHOLD
         )
         step = advance_step(state, valve_open=command["valve_open"])
+
+        if step_writer is not None:
+            step_writer.writerow({
+                "seed": seed,
+                "mode": mode,
+                "minute": state.minute,
+                "minute_after_step": step.state.minute,
+                "decision_moisture_percent": command["decision_moisture_percent"],
+                "previous_valve_open": int(previous_valve_open),
+                "valve_open": int(command["valve_open"]),
+                "irrigation_minutes": step.irrigation_minutes,
+                "applied_water_l": step.applied_water_l,
+                **{f"zone_{zone}_before_percent": moisture_before[zone - 1]
+                   for zone in (1, 2, 3)},
+                **{f"zone_{zone}_measured_percent": measured[zone - 1]
+                   for zone in (1, 2, 3)},
+                **{f"zone_{zone}_after_percent": step.state.moisture_percent[zone - 1]
+                   for zone in (1, 2, 3)},
+            })
 
         for index, value in enumerate(moisture_before):
             if value < DRY_THRESHOLD_PERCENT:
@@ -76,18 +104,32 @@ def main() -> None:
     parser.add_argument(
         "--csv", type=Path, help="Optional path for one row per paired seed"
     )
+    parser.add_argument(
+        "--steps-csv", type=Path,
+        help="Optional path for every five-minute step of both modes and all seeds"
+    )
     args = parser.parse_args()
+    if args.csv and args.steps_csv and args.csv.resolve() == args.steps_csv.resolve():
+        parser.error("--csv and --steps-csv must use different output files")
 
     rows = []
-    for seed in range(FIRST_SEED, FIRST_SEED + RUNS):
-        single = simulate("single", seed)
-        average = simulate("average", seed)
-        row = {"seed": seed}
-        for metric in METRICS:
-            row[f"single_{metric}"] = single[metric]
-            row[f"average_{metric}"] = average[metric]
-            row[f"average_minus_single_{metric}"] = average[metric] - single[metric]
-        rows.append(row)
+    with ExitStack() as stack:
+        step_writer = None
+        if args.steps_csv:
+            step_output = stack.enter_context(
+                args.steps_csv.open("w", newline="", encoding="utf-8")
+            )
+            step_writer = csv.DictWriter(step_output, fieldnames=STEP_CSV_FIELDS)
+            step_writer.writeheader()
+        for seed in range(FIRST_SEED, FIRST_SEED + RUNS):
+            single = simulate("single", seed, step_writer)
+            average = simulate("average", seed, step_writer)
+            row = {"seed": seed}
+            for metric in METRICS:
+                row[f"single_{metric}"] = single[metric]
+                row[f"average_{metric}"] = average[metric]
+                row[f"average_minus_single_{metric}"] = average[metric] - single[metric]
+            rows.append(row)
 
     print(f"Paired seeds: {FIRST_SEED}–{FIRST_SEED + RUNS - 1} (n={RUNS})")
     print("Difference is average strategy minus single strategy.")
@@ -109,6 +151,8 @@ def main() -> None:
             writer.writeheader()
             writer.writerows(rows)
         print(f"Paired run results written to {args.csv}")
+    if args.steps_csv:
+        print(f"Per-step results written to {args.steps_csv}")
 
 
 if __name__ == "__main__":

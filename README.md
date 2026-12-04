@@ -115,8 +115,13 @@ modellórákat összesíti. A kimenet tartalmazza a két mód átlagát és mint
 valamint az átlagos párosított különbség 95%-os Student-féle konfidenciaintervallumát.
 
 ```powershell
-py -m analyze_strategies --csv comparison_100_seeds.csv
+py -m analyze_strategies --csv comparison_100_seeds.csv --steps-csv comparison_100_seeds_steps.csv
 ```
 
 Az elemzés a modell és a rögzített zajeloszlás szerinti bizonytalanságot írja
-le; nem helyettesít valós üvegházi méréseket.
+le; nem helyettesít valós üvegházi méréseket. A `--csv` fájl összesítője magonként
+egy sort tartalmaz. A `--steps-csv` ezen felül mindkét mód minden ötperces
+lépését rögzíti: 100 mag × 2 mód × 2016 lépés, összesen 403 200 adatsor.
+Ezekben látható a mérési érték, a vezérlési döntés, az öntözés, valamint a
+zónák lépés előtti és utáni állapota. A külön futtatott `single.csv` és
+`average.csv` ugyanígy minden ötperces lépéshez egy adatsort ír.
