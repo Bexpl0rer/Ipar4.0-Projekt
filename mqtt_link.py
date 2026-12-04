@@ -1,5 +1,3 @@
-"""Connect a client and deliver JSON objects from one MQTT subscription."""
-
 import json
 from queue import Queue
 from threading import Event
