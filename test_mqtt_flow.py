@@ -17,7 +17,7 @@ from soil_model import (
 )
 
 BROKER_PORT = os.environ.get("MQTT_TEST_PORT")
-# Match child-process output encoding to the UTF-8 log and pipe readers on Windows.
+
 CHILD_ENV = {**os.environ, "PYTHONIOENCODING": "utf-8"}
 
 
@@ -27,7 +27,6 @@ def measurement(values, previous=False, minute=0):
 
 
 def reference_week(mode):
-    """Run the same model without network traffic for regression comparison."""
     state = SoilState()
     previous = False
     rng = Random(42)
@@ -100,7 +99,6 @@ class ControllerTests(unittest.TestCase):
         single, average = reference_week("single"), reference_week("average")
         for a, b in zip(single, average):
             for actual, measured, other_actual, other_measured in zip(a[0], a[1], b[0], b[1]):
-                # Default run never clips measurements near 0 or 100.
                 self.assertAlmostEqual(measured - actual, other_measured - other_actual)
 
 
