@@ -41,27 +41,39 @@ class StrategyTraceTests(unittest.TestCase):
                     )
                     dry_zone_hours += expected_step_hours
 
+                per_zone_hours = []
                 for zone in (1, 2, 3):
                     dry_hours = sum(
                         STEP_MINUTES / 60
                         for row in rows
                         if float(row[f"zone_{zone}_before_percent"]) < 40.0
                     )
-                    self.assertAlmostEqual(summary[f"dry_hours_zone_{zone}"], dry_hours)
+                    per_zone_hours.append(dry_hours)
                 self.assertAlmostEqual(summary["dry_zone_hours_total"], dry_zone_hours)
-                self.assertAlmostEqual(
-                    summary["dry_zone_hours_total"],
-                    sum(summary[f"dry_hours_zone_{zone}"] for zone in (1, 2, 3)),
-                )
+                self.assertAlmostEqual(summary["dry_zone_hours_total"], sum(per_zone_hours))
+                self.assertEqual(set(summary), {"water_l", "dry_zone_hours_total"})
 
     def test_total_dry_time_adds_all_three_zones(self):
         initially_dry = SoilState(water_mm=(11.0, 11.0, 11.0))
+        output = StringIO()
+        writer = csv.DictWriter(output, fieldnames=STEP_CSV_FIELDS)
+        writer.writeheader()
         with patch("analyze_strategies.SoilState", return_value=initially_dry):
-            summary = simulate("single", 42)
+            summary = simulate("single", 42, writer)
 
-        expected = sum(summary[f"dry_hours_zone_{zone}"] for zone in (1, 2, 3))
+        output.seek(0)
+        rows = list(csv.DictReader(output))
+        per_zone_hours = [
+            sum(
+                STEP_MINUTES / 60
+                for row in rows
+                if float(row[f"zone_{zone}_before_percent"]) < 40.0
+            )
+            for zone in (1, 2, 3)
+        ]
+        expected = sum(per_zone_hours)
         self.assertAlmostEqual(summary["dry_zone_hours_total"], expected)
-        self.assertGreater(summary["dry_zone_hours_total"], summary["dry_hours_zone_3"])
+        self.assertGreater(summary["dry_zone_hours_total"], max(per_zone_hours))
 
 
 if __name__ == "__main__":

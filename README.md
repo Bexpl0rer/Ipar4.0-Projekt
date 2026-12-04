@@ -29,9 +29,9 @@ py -m simulator --mode average --seed 42 --output average.csv
 
 A két szimulációt egymás után futtasd. Mindkettő egy hétnyi modellidőt számol
 ki, és az eredményeket a megadott CSV-fájlba írja. A 100 seedes összehasonlítás
-összesítő és lépésenkénti CSV-jét ezzel készítheted el. Az összesítő a három
-zóna 40% alatti idejét összeadva is közli (zónaórában), az egyes zónák adata
-mellett:
+összesítő és lépésenkénti CSV-jét ezzel készítheted el. Az összesítő csak a
+vízfogyasztást és a három zóna 40% alatti idejének összegét közli zónaórában.
+A lépésnapló zónánkénti állapotadataiból ellenőrizhető az összesítés:
 
 ```powershell
 py -m analyze_strategies --csv comparison_100_seeds.csv --steps-csv comparison_100_seeds_steps.csv

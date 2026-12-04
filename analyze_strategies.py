@@ -24,9 +24,6 @@ T_975_DF_99 = 1.9842169515086827
 METRICS = (
     "water_l",
     "dry_zone_hours_total",
-    "dry_hours_zone_1",
-    "dry_hours_zone_2",
-    "dry_hours_zone_3",
 )
 STEP_CSV_FIELDS = (
     "seed", "mode", "minute", "minute_after_step",
@@ -45,7 +42,7 @@ def simulate(mode: str, seed: int, step_writer=None) -> dict[str, float]:
     rng = Random(seed)
     previous_valve_open = False
     irrigation_minutes = 0
-    dry_minutes = [0, 0, 0]
+    dry_zone_minutes_total = 0
 
     for _ in range(SIMULATION_MINUTES // STEP_MINUTES):
         moisture_before = state.moisture_percent
@@ -63,6 +60,7 @@ def simulate(mode: str, seed: int, step_writer=None) -> dict[str, float]:
         below_threshold_zone_count = sum(
             value < DRY_THRESHOLD_PERCENT for value in moisture_before
         )
+        dry_zone_minutes_total += below_threshold_zone_count * STEP_MINUTES
 
         if step_writer is not None:
             step_writer.writerow({
@@ -87,19 +85,13 @@ def simulate(mode: str, seed: int, step_writer=None) -> dict[str, float]:
                    for zone in (1, 2, 3)},
             })
 
-        for index, value in enumerate(moisture_before):
-            if value < DRY_THRESHOLD_PERCENT:
-                dry_minutes[index] += STEP_MINUTES
         irrigation_minutes += step.irrigation_minutes
         previous_valve_open = command["valve_open"]
         state = step.state
 
     return {
         "water_l": irrigation_minutes * FLOW_L_PER_MIN,
-        "dry_zone_hours_total": sum(dry_minutes) / 60,
-        "dry_hours_zone_1": dry_minutes[0] / 60,
-        "dry_hours_zone_2": dry_minutes[1] / 60,
-        "dry_hours_zone_3": dry_minutes[2] / 60,
+        "dry_zone_hours_total": dry_zone_minutes_total / 60,
     }
 
 
