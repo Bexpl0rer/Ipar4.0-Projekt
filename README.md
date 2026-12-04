@@ -105,3 +105,18 @@ py -m unittest discover -v
 
 Linuxon/macOS-en a py helyett python3, a környezeti változó pedig
 MQTT_TEST_PORT=1883 python3 -m unittest discover -v.
+
+## Párosított statisztikai összehasonlítás
+
+A két stratégiát 100, 0–99-ig számozott véletlenmaggal is össze lehet
+hasonlítani. Minden maghoz mindkét mód ugyanazzal a kezdeti állapottal és
+zajbeállítással fut; a program a vízfogyasztást és a zónánkénti, 40% alatti
+modellórákat összesíti. A kimenet tartalmazza a két mód átlagát és mintaszórását,
+valamint az átlagos párosított különbség 95%-os Student-féle konfidenciaintervallumát.
+
+```powershell
+py -m analyze_strategies --csv comparison_100_seeds.csv
+```
+
+Az elemzés a modell és a rögzített zajeloszlás szerinti bizonytalanságot írja
+le; nem helyettesít valós üvegházi méréseket.
