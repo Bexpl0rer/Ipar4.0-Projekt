@@ -1,5 +1,3 @@
-"""Paired 100-seed comparison of the two irrigation strategies."""
-
 import argparse
 import csv
 from pathlib import Path
@@ -31,7 +29,6 @@ METRICS = (
 
 
 def simulate(mode: str, seed: int) -> dict[str, float]:
-    """Run one full model week with the same model and controller as the app."""
     zones = (2,) if mode == "single" else (1, 2, 3)
     state = SoilState()
     rng = Random(seed)
@@ -69,7 +66,6 @@ def simulate(mode: str, seed: int) -> dict[str, float]:
 
 
 def paired_interval(differences: list[float]) -> tuple[float, float, float]:
-    """Return mean difference and its two-sided 95% Student-t interval."""
     mean = fmean(differences)
     margin = T_975_DF_99 * stdev(differences) / (RUNS ** 0.5)
     return mean, mean - margin, mean + margin
