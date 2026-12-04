@@ -1,5 +1,3 @@
-"""Read MQTT measurements and publish a hysteretic shared valve decision."""
-
 import argparse
 from queue import Empty
 from statistics import fmean
@@ -30,8 +28,7 @@ def make_command(measurement: dict, lower_threshold=DEFAULT_LOWER_THRESHOLD,
         return None
 
     decision = round(fmean(moisture.values()), 6)
-    # The previous applied valve state comes from the simulator. This makes
-    # repeated MQTT messages idempotent and independent runs start cleanly.
+
     if decision <= lower_threshold:
         valve_open = True
     elif decision >= upper_threshold:
