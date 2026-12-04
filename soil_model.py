@@ -1,5 +1,3 @@
-"""Five-minute water balance for a three-zone greenhouse bed."""
-
 from dataclasses import dataclass
 from random import Random
 
@@ -21,8 +19,6 @@ DEFAULT_SEED = 42
 
 @dataclass(frozen=True)
 class SoilState:
-    """Stored water at the start of the elapsed model minute."""
-
     minute: int = 0
     water_mm: tuple[float, ...] = (INITIAL_WATER_MM,) * ZONE_COUNT
 
@@ -37,7 +33,6 @@ class SoilState:
 
     @property
     def moisture_percent(self) -> tuple[float, ...]:
-        """Percentage of the modelled storage capacity, not volumetric moisture."""
         return tuple(water * 100 / CAPACITY_MM for water in self.water_mm)
 
 
@@ -49,7 +44,6 @@ class SoilStep:
 
 
 def measure_moisture(state: SoilState, rng: Random, noise_pp: float = DEFAULT_NOISE_PP):
-    """Draw one independent bounded error per zone, even in single-sensor mode."""
     if not 0 <= noise_pp <= 100:
         raise ValueError("Noise amplitude must be between 0 and 100 percentage points")
     return tuple(min(100.0, max(0.0, value + rng.uniform(-noise_pp, noise_pp)))
@@ -57,12 +51,10 @@ def measure_moisture(state: SoilState, rng: Random, noise_pp: float = DEFAULT_NO
 
 
 def advance_step(state: SoilState, *, valve_open: bool) -> SoilStep:
-    """Apply five model minutes of loss and flow through the shared valve."""
     if state.minute == SIMULATION_MINUTES:
         raise ValueError("The seven-day simulation is complete")
 
     day, minute_in_day = divmod(state.minute, 24 * 60)
-    # Model day starts at 07:00; daylight ends at 19:00.
     if minute_in_day < 12 * 60:
         loss_rate = tuple(loss * DAYLIGHT_FACTORS[day] for loss in DAYTIME_LOSS_MM)
     else:
