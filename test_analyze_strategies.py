@@ -1,9 +1,10 @@
 import csv
 from io import StringIO
 import unittest
+from unittest.mock import patch
 
 from analyze_strategies import STEP_CSV_FIELDS, simulate
-from soil_model import FLOW_L_PER_MIN, SIMULATION_MINUTES, STEP_MINUTES
+from soil_model import SIMULATION_MINUTES, STEP_MINUTES, SoilState
 
 
 class StrategyTraceTests(unittest.TestCase):
@@ -27,6 +28,19 @@ class StrategyTraceTests(unittest.TestCase):
 
                 water_l = sum(float(row["applied_water_l"]) for row in rows)
                 self.assertAlmostEqual(summary["water_l"], water_l)
+                dry_zone_hours = 0.0
+                for row in rows:
+                    below_count = sum(
+                        float(row[f"zone_{zone}_before_percent"]) < 40.0
+                        for zone in (1, 2, 3)
+                    )
+                    self.assertEqual(int(row["below_threshold_zone_count"]), below_count)
+                    expected_step_hours = below_count * STEP_MINUTES / 60
+                    self.assertAlmostEqual(
+                        float(row["dry_zone_hours_in_step"]), expected_step_hours
+                    )
+                    dry_zone_hours += expected_step_hours
+
                 for zone in (1, 2, 3):
                     dry_hours = sum(
                         STEP_MINUTES / 60
@@ -34,6 +48,20 @@ class StrategyTraceTests(unittest.TestCase):
                         if float(row[f"zone_{zone}_before_percent"]) < 40.0
                     )
                     self.assertAlmostEqual(summary[f"dry_hours_zone_{zone}"], dry_hours)
+                self.assertAlmostEqual(summary["dry_zone_hours_total"], dry_zone_hours)
+                self.assertAlmostEqual(
+                    summary["dry_zone_hours_total"],
+                    sum(summary[f"dry_hours_zone_{zone}"] for zone in (1, 2, 3)),
+                )
+
+    def test_total_dry_time_adds_all_three_zones(self):
+        initially_dry = SoilState(water_mm=(11.0, 11.0, 11.0))
+        with patch("analyze_strategies.SoilState", return_value=initially_dry):
+            summary = simulate("single", 42)
+
+        expected = sum(summary[f"dry_hours_zone_{zone}"] for zone in (1, 2, 3))
+        self.assertAlmostEqual(summary["dry_zone_hours_total"], expected)
+        self.assertGreater(summary["dry_zone_hours_total"], summary["dry_hours_zone_3"])
 
 
 if __name__ == "__main__":

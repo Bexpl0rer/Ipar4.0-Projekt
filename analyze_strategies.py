@@ -23,6 +23,7 @@ DRY_THRESHOLD_PERCENT = 40.0
 T_975_DF_99 = 1.9842169515086827
 METRICS = (
     "water_l",
+    "dry_zone_hours_total",
     "dry_hours_zone_1",
     "dry_hours_zone_2",
     "dry_hours_zone_3",
@@ -30,7 +31,8 @@ METRICS = (
 STEP_CSV_FIELDS = (
     "seed", "mode", "minute", "minute_after_step",
     "decision_moisture_percent", "previous_valve_open", "valve_open",
-    "irrigation_minutes", "applied_water_l",
+    "irrigation_minutes", "applied_water_l", "below_threshold_zone_count",
+    "dry_zone_hours_in_step",
     "zone_1_before_percent", "zone_2_before_percent", "zone_3_before_percent",
     "zone_1_measured_percent", "zone_2_measured_percent", "zone_3_measured_percent",
     "zone_1_after_percent", "zone_2_after_percent", "zone_3_after_percent",
@@ -58,6 +60,9 @@ def simulate(mode: str, seed: int, step_writer=None) -> dict[str, float]:
             measurement, DEFAULT_LOWER_THRESHOLD, DEFAULT_UPPER_THRESHOLD
         )
         step = advance_step(state, valve_open=command["valve_open"])
+        below_threshold_zone_count = sum(
+            value < DRY_THRESHOLD_PERCENT for value in moisture_before
+        )
 
         if step_writer is not None:
             step_writer.writerow({
@@ -70,6 +75,10 @@ def simulate(mode: str, seed: int, step_writer=None) -> dict[str, float]:
                 "valve_open": int(command["valve_open"]),
                 "irrigation_minutes": step.irrigation_minutes,
                 "applied_water_l": step.applied_water_l,
+                "below_threshold_zone_count": below_threshold_zone_count,
+                "dry_zone_hours_in_step": (
+                    below_threshold_zone_count * STEP_MINUTES / 60
+                ),
                 **{f"zone_{zone}_before_percent": moisture_before[zone - 1]
                    for zone in (1, 2, 3)},
                 **{f"zone_{zone}_measured_percent": measured[zone - 1]
@@ -87,6 +96,7 @@ def simulate(mode: str, seed: int, step_writer=None) -> dict[str, float]:
 
     return {
         "water_l": irrigation_minutes * FLOW_L_PER_MIN,
+        "dry_zone_hours_total": sum(dry_minutes) / 60,
         "dry_hours_zone_1": dry_minutes[0] / 60,
         "dry_hours_zone_2": dry_minutes[1] / 60,
         "dry_hours_zone_3": dry_minutes[2] / 60,
