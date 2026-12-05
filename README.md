@@ -37,6 +37,24 @@ A lépésnapló zónánkénti állapotadataiból ellenőrizhető az összesíté
 py -m analyze_strategies --csv comparison_100_seeds.csv --steps-csv comparison_100_seeds_steps.csv
 ```
 
+## Grafikus bemutató
+
+Indítsd el előbb a helyi Mosquitto brokert, majd futtasd:
+
+```powershell
+py -m dashboard
+```
+
+Az ablakból választhatsz `single` vagy `average` módot és seedet. Az **Indítás**
+gomb elindítja a vezérlőt és a szimulátort; az ablak a szimulátor CSV-naplójából
+rajzolja a három zóna nedvességét, és mutatja a szelep állapotát, a kijuttatott
+vizet, valamint a 40% alatti összesített zónaidőt. A futás teljes hétnyi modellidőt
+számol. A „Szünet lépésenként” mezővel lassítható a bemutató; 40 ms beállítással
+körülbelül 80 másodpercig tart. A részletes CSV a projektmappába kerül.
+
+A grafikus ablakhoz Tkinter szükséges. A hivatalos Windows Python-telepítő ezt
+tartalmazza; Linuxon a disztribúció Tkinter-csomagját is telepíteni kell.
+
 ## Tesztek
 
 A tesztek a talajmodellt, a vezérlési szabályokat és az MQTT-adatutat

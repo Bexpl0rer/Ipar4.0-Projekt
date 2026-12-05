@@ -4,7 +4,7 @@ import math
 from pathlib import Path
 from queue import Empty
 from random import Random
-from time import monotonic
+from time import monotonic, sleep
 from uuid import uuid4
 
 from mqtt_link import COMMAND_TOPIC, MEASUREMENT_TOPIC, MqttLink, is_percent
@@ -68,12 +68,18 @@ def run_simulation(args, state: SoilState):
                     int(command["valve_open"]), step.irrigation_minutes, step.applied_water_l,
                     *before, *measured, *step.state.moisture_percent,
                 ))
+                # The dashboard follows the CSV as it is written. Flush only for
+                # paced runs so normal batch simulations keep their current speed.
+                if args.step_delay > 0:
+                    output.flush()
                 for index, value in enumerate(before):
                     if value < args.dry_threshold:
                         dry_minutes[index] += STEP_MINUTES
                 irrigation_minutes += step.irrigation_minutes
                 previous = command["valve_open"]
                 state = step.state
+                if args.step_delay > 0:
+                    sleep(args.step_delay)
     return irrigation_minutes, tuple(dry_minutes)
 
 
@@ -87,6 +93,10 @@ def main():
     parser.add_argument("--output", type=Path, default=Path("irrigation.csv"))
     parser.add_argument("--initial-water-mm", type=float, nargs=3, metavar="MM")
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
+    parser.add_argument(
+        "--step-delay", type=float, default=0.0,
+        help="Pause after each model step in seconds (useful for the live dashboard)",
+    )
     parser.add_argument("--noise-pp", type=float, default=DEFAULT_NOISE_PP,
                         help="Maximum sensor error in percentage points")
     parser.add_argument("--dry-threshold", type=float, default=40.0)
@@ -95,6 +105,8 @@ def main():
         parser.error(f"--hours must be between 1 and {SIMULATION_HOURS}")
     if not math.isfinite(args.timeout) or args.timeout <= 0:
         parser.error("--timeout must be a positive number")
+    if not math.isfinite(args.step_delay) or args.step_delay < 0:
+        parser.error("--step-delay must be a non-negative number")
     if not is_percent(args.noise_pp) or not is_percent(args.dry_threshold):
         parser.error("Noise and dryness threshold must be between 0 and 100")
     try:
