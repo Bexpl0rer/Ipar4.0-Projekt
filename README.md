@@ -50,7 +50,8 @@ gomb elindítja a vezérlőt és a szimulátort; az ablak a szimulátor CSV-napl
 rajzolja a három zóna nedvességét, és mutatja a szelep állapotát, a kijuttatott
 vizet, valamint a 40% alatti összesített zónaidőt. A futás teljes hétnyi modellidőt
 számol. A „Szünet lépésenként” mezővel lassítható a bemutató; 40 ms beállítással
-körülbelül 80 másodpercig tart. A részletes CSV a projektmappába kerül.
+körülbelül 80 másodpercig tart. A CSV-fájlnév megadható a mezőben, a **Tallózás**
+gombbal pedig kiválasztható a mentési hely. A CSV-naplókat a Git figyelmen kívül hagyja.
 
 A grafikus ablakhoz Tkinter szükséges. A hivatalos Windows Python-telepítő ezt
 tartalmazza; Linuxon a disztribúció Tkinter-csomagját is telepíteni kell.

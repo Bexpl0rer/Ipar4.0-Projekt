@@ -7,10 +7,9 @@ import subprocess
 import sys
 import threading
 import time
-from datetime import datetime
 from pathlib import Path
 import tkinter as tk
-from tkinter import ttk
+from tkinter import filedialog, messagebox, ttk
 
 from soil_model import (
     CAPACITY_MM,
@@ -51,6 +50,7 @@ class IrrigationDashboard:
         self.mode_var = tk.StringVar(value="average")
         self.seed_var = tk.StringVar(value="42")
         self.delay_var = tk.StringVar(value="40")
+        self.output_var = tk.StringVar(value="irrigation_demo.csv")
         self.status_var = tk.StringVar(value=f"Broker: {host}:{port} — várakozás indításra")
         self.time_var = tk.StringVar(value="1. nap 00:00")
         self.decision_var = tk.StringVar(value="—")
@@ -114,6 +114,14 @@ class IrrigationDashboard:
             text="single: 2. zóna  •  average: 3 zóna átlaga  •  vezérlés: 50/60%",
             style="Small.TLabel",
         ).grid(row=0, column=5, rowspan=2, sticky="e", padx=(16, 0))
+        ttk.Label(controls, text="CSV fájlnév / útvonal").grid(
+            row=2, column=0, sticky="w", pady=(8, 0)
+        )
+        self.output_entry = ttk.Entry(controls, textvariable=self.output_var)
+        self.output_entry.grid(row=2, column=1, columnspan=4, sticky="ew", pady=(8, 0), padx=(0, 8))
+        self.browse_button = ttk.Button(controls, text="Tallózás…", command=self.choose_output)
+        self.browse_button.grid(row=2, column=5, sticky="w", pady=(8, 0))
+        controls.columnconfigure(1, weight=1)
         controls.columnconfigure(5, weight=1)
 
         metrics = ttk.Frame(page)
@@ -178,6 +186,25 @@ class IrrigationDashboard:
         self.log_box.see("end")
         self.log_box.configure(state="disabled")
 
+    def choose_output(self):
+        current = Path(self.output_var.get().strip() or "irrigation_demo.csv").expanduser()
+        if current.is_absolute():
+            initial_dir = current.parent
+        else:
+            candidate_dir = ROOT_DIR / current.parent
+            initial_dir = candidate_dir if candidate_dir.is_dir() else ROOT_DIR
+        selected = filedialog.asksaveasfilename(
+            parent=self.root,
+            title="A CSV napló mentési helye",
+            initialdir=initial_dir,
+            initialfile=current.name,
+            defaultextension=".csv",
+            filetypes=(("CSV fájl", "*.csv"), ("Minden fájl", "*.*")),
+            confirmoverwrite=False,
+        )
+        if selected:
+            self.output_var.set(selected)
+
     def start_run(self):
         if self.running:
             return
@@ -188,6 +215,29 @@ class IrrigationDashboard:
                 raise ValueError
         except ValueError:
             self.status_var.set("A seed egész szám, a szünet 1 és 5000 ms közötti legyen.")
+            return
+
+        filename = self.output_var.get().strip()
+        if not filename:
+            self.status_var.set("Adj meg egy CSV-fájlnevet vagy válassz mentési helyet.")
+            return
+        output_path = Path(filename).expanduser()
+        if not output_path.suffix:
+            output_path = output_path.with_suffix(".csv")
+        elif output_path.suffix.lower() != ".csv":
+            self.status_var.set("A napló fájlnevének .csv kiterjesztésűnek kell lennie.")
+            return
+        if not output_path.is_absolute():
+            output_path = ROOT_DIR / output_path
+        output_path = output_path.resolve()
+        if not output_path.parent.is_dir():
+            self.status_var.set(f"A megadott mappa nem található: {output_path.parent}")
+            return
+        if output_path.exists() and not messagebox.askyesno(
+            "Fájl felülírása",
+            f"A fájl már létezik. Felülírjam?\n{output_path}",
+            parent=self.root,
+        ):
             return
 
         self.running = True
@@ -212,9 +262,7 @@ class IrrigationDashboard:
         self.log_box.configure(state="disabled")
         self._redraw_chart()
 
-        mode = self.mode_var.get()
-        stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-        self.output_path = ROOT_DIR / f"dashboard_{mode}_{seed}_{stamp}.csv"
+        self.output_path = output_path
         self.status_var.set("A vezérlő kapcsolódik a brokerhez…")
         self.start_button.configure(state="disabled")
         self.stop_button.configure(state="normal")
@@ -253,6 +301,8 @@ class IrrigationDashboard:
         self.mode_box.configure(state="readonly" if state == "normal" else "disabled")
         self.seed_entry.configure(state=state)
         self.delay_entry.configure(state=state)
+        self.output_entry.configure(state=state)
+        self.browse_button.configure(state=state)
 
     def _watch_process(self, role, process):
         thread = threading.Thread(
