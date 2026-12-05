@@ -1,5 +1,3 @@
-"""Small Tkinter dashboard for watching the MQTT irrigation simulation."""
-
 import argparse
 import csv
 import queue
