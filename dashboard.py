@@ -52,7 +52,7 @@ class IrrigationDashboard:
         self.seed_var = tk.StringVar(value="42")
         self.delay_var = tk.StringVar(value="40")
         self.status_var = tk.StringVar(value=f"Broker: {host}:{port} — várakozás indításra")
-        self.time_var = tk.StringVar(value=f"1. nap 00:00 / {SIMULATION_HOURS} h")
+        self.time_var = tk.StringVar(value="1. nap 00:00")
         self.decision_var = tk.StringVar(value="—")
         self.water_var = tk.StringVar(value="0,00 L")
         self.dry_var = tk.StringVar(value="0,00 zónaóra")
@@ -165,11 +165,6 @@ class IrrigationDashboard:
             relief="flat",
         )
         self.log_box.pack(fill="both", expand=True)
-        ttk.Label(
-            page,
-            text="A szárazsági mutató a három zóna 40% alatti idejének összege, zónaórában.",
-            style="Small.TLabel",
-        ).pack(anchor="w", pady=(8, 0))
 
     @staticmethod
     def _metric(parent, column, title, variable):
@@ -205,7 +200,7 @@ class IrrigationDashboard:
         self.csv_offset = 0
         self.csv_pending = ""
         self.csv_header = None
-        self.time_var.set(f"1. nap 00:00 / {SIMULATION_HOURS} h")
+        self.time_var.set("1. nap 00:00")
         self.decision_var.set("—")
         self.water_var.set("0,00 L")
         self.dry_var.set("0,00 zónaóra")
@@ -428,9 +423,7 @@ class IrrigationDashboard:
                 f"döntés: {decision:.1f}%; összes víz: {self.water_l:.2f} L."
             )
 
-        self.time_var.set(
-            f"{self._format_model_time(model_minutes)} / {SIMULATION_HOURS} h"
-        )
+        self.time_var.set(self._format_model_time(model_minutes))
         self.decision_var.set(f"{decision:.1f}%")
         self.water_var.set(f"{self.water_l:.2f} L")
         self.dry_var.set(f"{sum(self.dry_zone_hours):.2f} zónaóra")
