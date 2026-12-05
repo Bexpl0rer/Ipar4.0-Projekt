@@ -1,8 +1,11 @@
 import argparse
 import csv
+import os
 import queue
+import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -35,6 +38,7 @@ class IrrigationDashboard:
         self.controller_ready = False
         self.start_deadline = 0.0
         self.output_path = None
+        self.run_output_path = None
         self.csv_offset = 0
         self.csv_pending = ""
         self.csv_header = None
@@ -231,11 +235,27 @@ class IrrigationDashboard:
         if not output_path.parent.is_dir():
             self.status_var.set(f"A megadott mappa nem található: {output_path.parent}")
             return
-        if output_path.exists() and not messagebox.askyesno(
-            "Fájl felülírása",
-            f"A fájl már létezik. Felülírjam?\n{output_path}",
-            parent=self.root,
-        ):
+        if self.run_output_path is not None and self.run_output_path.exists():
+            if not messagebox.askyesno(
+                "Korábbi mentetlen eredmény",
+                "Az előző eredményt nem sikerült elmenteni. Elveted, és új futást indítasz?",
+                parent=self.root,
+            ):
+                return
+            self._discard_run_output()
+            if self.run_output_path is not None:
+                self.status_var.set("A korábbi ideiglenes CSV-t nem sikerült törölni.")
+                return
+        try:
+            with tempfile.NamedTemporaryFile(
+                prefix=f".{output_path.stem}.",
+                suffix=".csv",
+                dir=output_path.parent,
+                delete=False,
+            ) as temporary_output:
+                self.run_output_path = Path(temporary_output.name)
+        except OSError as error:
+            self.status_var.set(f"Nem sikerült ideiglenes CSV-t létrehozni: {error}")
             return
 
         self.running = True
@@ -335,7 +355,7 @@ class IrrigationDashboard:
             "--step-delay",
             str(delay_seconds),
             "--output",
-            str(self.output_path),
+            str(self.run_output_path),
         ]
         try:
             self.simulator_process = subprocess.Popen(
@@ -386,10 +406,14 @@ class IrrigationDashboard:
                     self._consume_csv()
                     if self.running:
                         if code == 0:
-                            self._finish_run(f"A futás befejeződött. CSV: {self.output_path.name}")
+                            self._finish_run(
+                                "A futás befejeződött.", ask_to_save=True
+                            )
                         else:
                             self._finish_run(
-                                f"A szimulátor hibával állt le (kilépési kód: {code})."
+                                f"A szimulátor hibával állt le (kilépési kód: {code}).",
+                                ask_to_save=True,
+                                partial=True,
                             )
                 elif role == "controller" and self.running and not self.controller_ready:
                     self._finish_run(
@@ -405,10 +429,10 @@ class IrrigationDashboard:
         self.root.after(50, self._poll)
 
     def _consume_csv(self):
-        if self.output_path is None or not self.output_path.exists():
+        if self.run_output_path is None or not self.run_output_path.exists():
             return
         try:
-            with self.output_path.open("r", encoding="utf-8", newline="") as output:
+            with self.run_output_path.open("r", encoding="utf-8", newline="") as output:
                 output.seek(self.csv_offset)
                 chunk = output.read()
                 self.csv_offset = output.tell()
@@ -542,7 +566,7 @@ class IrrigationDashboard:
                 x2, y2 = self._chart_coordinates(current[0], current[1][zone])
                 self.chart.create_line(x1, y1, x2, y2, fill=color, width=2, tags="series")
 
-    def _finish_run(self, message):
+    def _finish_run(self, message, *, ask_to_save=False, partial=False):
         self.running = False
         self.status_var.set(message)
         self.start_button.configure(state="normal")
@@ -552,6 +576,99 @@ class IrrigationDashboard:
         self._stop_process(self.controller_process)
         self.simulator_process = None
         self.controller_process = None
+        if ask_to_save:
+            self._prompt_save_results(message, partial=partial)
+        else:
+            self._discard_run_output()
+
+    def _prompt_save_results(self, message, *, partial=False):
+        temporary_path = self.run_output_path
+        if (
+            temporary_path is None
+            or not temporary_path.exists()
+            or temporary_path.stat().st_size == 0
+            or len(self.history) <= 1
+        ):
+            self._discard_run_output()
+            self.status_var.set(f"{message} Nem keletkezett menthető CSV-adat.")
+            return
+
+        detail = (
+            "az eddig elkészült részleges eredményeket"
+            if partial else "az eredményeket"
+        )
+        destination = self.output_path
+        if not messagebox.askyesno(
+            "Eredmények mentése",
+            f"{message}\n\nSzeretnéd elmenteni {detail} ide?\n{destination}",
+            parent=self.root,
+        ):
+            self._discard_run_output()
+            self.status_var.set(f"{message} Az eredményeket nem mentettem.")
+            return
+
+        if destination.exists() and not messagebox.askyesno(
+            "Fájl felülírása",
+            f"A fájl már létezik. Felülírjam?\n{destination}",
+            parent=self.root,
+        ):
+            selected = filedialog.asksaveasfilename(
+                parent=self.root,
+                title="Eredmények mentése más néven",
+                initialdir=destination.parent,
+                initialfile=destination.name,
+                defaultextension=".csv",
+                filetypes=(("CSV fájl", "*.csv"), ("Minden fájl", "*.*")),
+                confirmoverwrite=True,
+            )
+            if not selected:
+                self._discard_run_output()
+                self.status_var.set(f"{message} A mentést megszakítottad.")
+                return
+            destination = Path(selected).expanduser().resolve()
+
+        staging_path = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                prefix=f".{destination.stem}.",
+                suffix=".saving",
+                dir=destination.parent,
+                delete=False,
+            ) as staged_output:
+                staging_path = Path(staged_output.name)
+                with temporary_path.open("rb") as source:
+                    shutil.copyfileobj(source, staged_output)
+            os.replace(staging_path, destination)
+            temporary_path.unlink(missing_ok=True)
+            self.run_output_path = None
+            self.output_path = destination
+            self.output_var.set(str(destination))
+            result_type = "részleges eredmények" if partial else "eredmények"
+            self.status_var.set(f"{message} Mentve: {destination.name}")
+            self._append_log(f"A {result_type} mentve: {destination}")
+        except OSError as error:
+            if staging_path is not None:
+                try:
+                    staging_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
+            messagebox.showerror(
+                "Mentési hiba",
+                f"Nem sikerült elmenteni a fájlt: {error}\n\n"
+                f"Az ideiglenes eredmény megmaradt itt:\n{temporary_path}",
+                parent=self.root,
+            )
+            self.status_var.set(f"{message} A mentés nem sikerült; az ideiglenes fájl megmaradt.")
+
+    def _discard_run_output(self):
+        if self.run_output_path is None:
+            return
+        try:
+            self.run_output_path.unlink(missing_ok=True)
+        except OSError as error:
+            self.status_var.set(f"Nem sikerült törölni az ideiglenes CSV-t: {error}")
+        else:
+            self.run_output_path = None
 
     def stop_run(self):
         if not self.running:
@@ -562,10 +679,11 @@ class IrrigationDashboard:
         self._consume_csv()
         self.simulator_process = None
         self.controller_process = None
-        self.status_var.set("A futás leállt. Az eddig elkészült CSV-sorok megmaradtak.")
+        self.status_var.set("A futás leállt.")
         self.start_button.configure(state="normal")
         self.stop_button.configure(state="disabled")
         self._set_inputs_state("normal")
+        self._prompt_save_results("A futás leállt.", partial=True)
 
     @staticmethod
     def _stop_process(process):
@@ -579,6 +697,8 @@ class IrrigationDashboard:
             process.wait(timeout=1.5)
 
     def close(self):
+        if self.running:
+            self.stop_run()
         self._stop_process(self.simulator_process)
         self._stop_process(self.controller_process)
         self.root.destroy()

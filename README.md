@@ -55,6 +55,10 @@ gombbal pedig kiválasztható a mentési hely. A CSV-naplókat a Git figyelmen k
 
 A grafikus ablakhoz Tkinter szükséges. A hivatalos Windows Python-telepítő ezt
 tartalmazza; Linuxon a disztribúció Tkinter-csomagját is telepíteni kell.
+Futás közben az eredmények ideiglenes CSV-fájlba kerülnek. A futás végén a
+dashboard megkérdezi, hogy elmentse-e őket a megadott fájlnévvel; nemleges
+válasznál az ideiglenes kimenetet törli. Leállított futásnál az addigi részleges
+eredmények mentéséről kérdez.
 
 ## Tesztek
 
